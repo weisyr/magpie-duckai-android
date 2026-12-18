@@ -40,8 +40,16 @@ def main():
                 "timeout": req.get("timeout", 300),
                 "stream": True,
             }
-            if req.get("proxy"):
-                kwargs["proxy"] = req["proxy"]
+            proxy = req.get("proxy")
+            if not proxy:
+                # 宿主（magpie 壳）会塞 HTTP(S)_PROXY 指向它的本地 CONNECT 代理，
+                # 由 Java 层走 netd 解析域名——Android 上没有 /etc/resolv.conf，
+                # 不走代理就只能去连 ::1:53，必然 DNS 失败。
+                import os as _os
+                proxy = _os.environ.get("HTTPS_PROXY") or _os.environ.get("https_proxy") \
+                     or _os.environ.get("HTTP_PROXY") or _os.environ.get("http_proxy")
+            if proxy:
+                kwargs["proxy"] = proxy
             # 每请求独立 session：复用连接/cookie 会让上游降级 challenge
             with creq.Session() as sess:
                 if method == "GET":

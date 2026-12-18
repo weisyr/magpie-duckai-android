@@ -76,19 +76,31 @@ function createChannel(stdout) {
 function runnable(f) {
   try {
     const r = spawnSync(f, [], { input: "", timeout: 4000, stdio: ["pipe", "ignore", "ignore"] })
-    return !(r.error && (r.error.code === "ENOEXEC" || r.error.code === "EACCES"))
-  } catch {
+    if (r.error) {
+      // ENOEXEC = 架构不对/内核不认；EACCES = 没执行位。这两种才跳过。
+      const skip = r.error.code === "ENOEXEC" || r.error.code === "EACCES"
+      console.warn(`[duckai] 传输器 ${path.basename(f)} 探测失败 code=${r.error.code} → ${skip ? "跳过" : "仍尝试"}`)
+      return !skip
+    }
+    return true
+  } catch (e) {
+    console.warn(`[duckai] 传输器探测异常: ${e.message}`)
     return false
   }
 }
 
 function goTransportPath() {
+  // 允许用 DUCKAI_TRANSPORT 指定（应急；App 环境里平台名可能不是 linux/darwin/win32）
+  const envPath = process.env.DUCKAI_TRANSPORT
+  if (envPath && existsSync(envPath) && runnable(envPath)) return envPath
   const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "bin")
-  for (const n of [
+  const names = [
     `duckai-transport-${process.platform}-${process.arch}`,
     "duckai-transport-android-arm64",
+    "duckai-transport-android",
     "duckai-transport",
-  ]) {
+  ]
+  for (const n of names) {
     const f = path.join(dir, n)
     if (existsSync(f) && runnable(f)) return f
   }
@@ -99,7 +111,9 @@ function spawnWorker() {
   let lastError = null
   try {
     const goBin = goTransportPath()
+    if (!goBin) console.warn("[duckai] 未找到可用的 Go 传输器，回退 python（bin/ 下应有 duckai-transport-*）")
     if (goBin) {
+      console.warn("[duckai] 使用 Go 传输器:", goBin)
       // 插件目录拷贝后可能丢执行位，先补上
       try { chmodSync(goBin, 0o755) } catch { /* 只读 FS 忽略 */ }
       const proc = spawn(goBin, [], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true })
