@@ -1,0 +1,60 @@
+{
+  "name": "magpie-duckai-android",
+  "version": "0.1.0-android.1",
+  "description": "magpie provider plugin for duck.ai on Android: built-in Go transport (Chrome TLS/H2 fingerprint, no python/curl_cffi needed), serialized worker, per-request challenge session.",
+  "type": "module",
+  "main": "./index.mjs",
+  "files": [
+    "index.mjs",
+    "src",
+    "bin",
+    "README.md",
+    "LICENSE",
+    "LICENSES",
+    "CHANGELOG.md"
+  ],
+  "keywords": [
+    "magpie",
+    "magpie-plugin",
+    "opencode",
+    "opencode-plugin",
+    "duckai",
+    "duckduckgo",
+    "duck",
+    "provider",
+    "free"
+  ],
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "magpie": {
+    "name": "Duck.ai",
+    "maxConcurrency": 1,
+    "summary": {
+      "en": "Duck.ai (DuckDuckGo AI Chat) as a magpie provider: 6 free anonymous models (GPT-6 Luna, Claude Haiku 5.5, Mistral...), optional subscription models via token login, native web search. Runs the official x-vqd challenge solver and routes chat traffic through a python curl_cffi subprocess (Chrome TLS fingerprint). Requires python3 + curl_cffi.",
+      "zh": "把 Duck.ai（DuckDuckGo AI Chat）接入 magpie：6 个免费匿名模型（GPT-6 Luna、Claude Haiku 5.5、Mistral 等），可选订阅 token 登录解锁付费模型，支持原生联网搜索。内置官方 x-vqd 挑战求解器，chat 传输走 python curl_cffi 子进程（Chrome TLS 指纹）。需要 python3 + curl_cffi。"
+    }
+  },
+  "scripts": {
+    "test": "node --test tests/history.test.mjs tests/relay.test.mjs tests/models.test.mjs",
+    "probe:connect": "node probes/01-connectivity.mjs proxy",
+    "probe:chat": "node probes/02a-chat-nochallenge.mjs",
+    "probe:trust": "node probes/02b-trust-poll.mjs",
+    "probe:models": "node probes/05-models.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aqiu817/magpie-duckai.git"
+  },
+  "homepage": "https://github.com/aqiu817/magpie-duckai#readme",
+  "bugs": {
+    "url": "https://github.com/aqiu817/magpie-duckai/issues"
+  },
+  "devDependencies": {
+    "undici": "^8.14.0"
+  },
+  "dependencies": {
+    "jsdom": "^29.1.1"
+  }
+}
