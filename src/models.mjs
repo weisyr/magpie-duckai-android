@@ -37,7 +37,7 @@ function magpieModel(def, { free }) {
     id: def.id,
     name: def.name,
     limit: {
-      context: MAX_MESSAGE_CHARS, // 单条硬限（字符约束的保守映射）
+      context: CONTEXT_WINDOW_TOKENS, // 展示用（与 devtools 的 30000 对齐）
       output: OUTPUT_TOKENS,
     },
     reasoning: def.reasoning,
@@ -147,8 +147,12 @@ export function allModelIds(paidIds = []) {
   return Object.keys(modelTable({ paidIds }))
 }
 
+// duck.ai 实际可用上下文（devtools 面板显示 30000 token）。原来按单条字符硬限
+// 除 3 算成 6333，下游 DSH 的压缩策略就容易算不出 budget。
+export const CONTEXT_WINDOW_TOKENS = 30_000
+
 export function contextTokensFor(model) {
-  return Math.max(1, Math.floor(MAX_MESSAGE_CHARS / CHARS_PER_TOKEN))
+  return CONTEXT_WINDOW_TOKENS
 }
 
 export const _internal = { FREE_MODELS, PAID_MODELS, CHARS_PER_TOKEN, magpieModel }
