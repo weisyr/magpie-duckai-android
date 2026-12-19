@@ -75,32 +75,55 @@ export async function openChatStream({
   fetchImpl = cffiFetchCompat,
 }) {
   const mgr = getChallengeManager({ userAgent, fetchImpl })
-  const lease = await mgr.acquire({ reason: `chat:${model}` })
   const body = buildChatBody({ history, model, reasoningEffort, webSearch })
-  const headers = buildChatHeaders({ authorization, userAgent, challengeHeader: lease.header })
 
-  // 下游 abort 传导到 cffi 流读取
-  const abortError = () => Object.assign(new Error("chat 请求已中止"), { name: "AbortError" })
-  if (signal?.aborted) throw abortError()
-
-  try {
+  // 418/429 是 duck.ai 的风控/限速窗口：挑战失效或 BN_LIMIT。
+  // 直接透传给调用方只会让「这条消息发不出去」，而窗口通常只有几秒到一两分钟。
+  // 这里自动重试一次：invalidate → 重新 /status 拿挑战 → 等一小段（尊重 retry-after，
+  // 上限 8s）→ 重发。仍失败才返回，调用方看到的是最终结果。
+  const sendOnce = async (lease) => {
+    const headers = buildChatHeaders({ authorization, userAgent, challengeHeader: lease.header })
     const res = await cffiFetch({
       url: chatUrl(chatBase),
       headers,
       body: JSON.stringify(body),
       timeoutMs: 180_000,
     })
-    // 滚动挑战：响应头的新挑战交给 manager 求解，供下一次请求
     lease.commit(res.headers)
-    // 418/429：丢弃缓冲挑战，下次重新 /status（challenge.js invalidate 契约）
-    if (res.status === 418 || res.status === 429) {
+    return res
+  }
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+  const abortError = () => Object.assign(new Error("chat 请求已中止"), { name: "AbortError" })
+
+  let lease = await mgr.acquire({ reason: `chat:${model}` })
+  try {
+    let res
+    try {
+      if (signal?.aborted) throw abortError()
+      res = await sendOnce(lease)
+    } finally {
+      lease.release()
+    }
+    if ((res.status === 418 || res.status === 429) && signal?.aborted !== true) {
+      const waitMs = res.status === 429
+        ? Math.min(8000, Math.max(1500, Number(res.headers.get("retry-after")) * 1000 || 3000))
+        : 2000
       await mgr.invalidate(`chat:${res.status}`)
+      await wait(waitMs)
+      if (signal?.aborted) throw abortError()
+      lease = await mgr.acquire({ reason: `chat-retry:${model}` })
+      try {
+        res = await sendOnce(lease)
+      } finally {
+        lease.release()
+      }
+      if (res.status === 418 || res.status === 429) {
+        await mgr.invalidate(`chat:${res.status}`) // 让下一次请求重新 /status
+      }
     }
     return res
   } catch (error) {
     throw error
-  } finally {
-    lease.release()
   }
 }
 

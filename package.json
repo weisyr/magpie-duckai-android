@@ -1,6 +1,6 @@
 {
   "name": "magpie-duckai-android",
-  "version": "0.1.0-android.2",
+  "version": "0.1.0-android.3",
   "description": "magpie provider plugin for duck.ai on Android: built-in Go transport (Chrome TLS/H2 fingerprint, no python/curl_cffi needed), serialized worker, per-request challenge session.",
   "type": "module",
   "main": "./index.mjs",
