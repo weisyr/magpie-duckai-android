@@ -133,8 +133,37 @@ export function toDuckMessages(parts) {
   return parts.map((p) => ({ role: p.role, content: [{ type: "text", text: p.text }] }))
 }
 
+// duck.ai 的匿名通道实测拒收 role:"assistant"（400 ERR_BAD_REQUEST）：
+// 只要历史里出现一条 assistant 就整包 400，user→user 序列则正常。
+// 所以把 assistant 轮折叠进相邻 user 轮，整段历史压成纯 user 序列，
+// 语义上保留「这是助手之前说的话」的上下文标记。
+export function collapseAssistant(parts) {
+  const out = []
+  let pending = null // 待并入下一 user 的 assistant 文本
+  for (const p of parts) {
+    if (p.role === "assistant") {
+      pending = pending ? pending + "\n\n" + p.text : p.text
+      continue
+    }
+    // p.role === "user"（foldSystem 后只剩 user；system 已并入首条 user）
+    if (pending) {
+      out.push({ role: "user", text: "(你上一条回复)：" + pending + "\n\n" + p.text })
+      pending = null
+    } else {
+      out.push(p)
+    }
+  }
+  // 结尾悬空的 assistant（最后一条是 assistant，比如刚生成完还没问下一句）：
+  // 挂回上一条 user 的尾部
+  if (pending && out.length > 0) {
+    const last = out[out.length - 1]
+    out[out.length - 1] = { role: last.role, text: last.text + "\n(随后你回复了)：" + pending }
+  }
+  return out
+}
+
 export function buildHistory(messages, opts = {}) {
-  const parts = trimParts(mergeAdjacent(foldSystem(toParts(messages))), opts)
+  const parts = trimParts(collapseAssistant(mergeAdjacent(foldSystem(toParts(messages)))), opts)
   const history = toDuckMessages(parts)
   const characters = history.reduce(
     (sum, m) => sum + m.content.reduce((s, part) => s + part.text.length, 0),
